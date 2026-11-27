@@ -1,0 +1,149 @@
+{
+  "services": [
+    {
+      "id": "outlet-1",
+      "name": "1号排口-上报服务",
+      "objective": {
+        "type": "success_rate",
+        "target": 0.995,
+        "latency_threshold_ms": 0,
+        "window": "rolling",
+        "rolling_days": 30
+      },
+      "expected_interval_sec": 60,
+      "alert_tiers": null,
+      "unfreeze_ratio": 0
+    },
+    {
+      "id": "outlet-2",
+      "name": "2号排口-上报服务",
+      "objective": {
+        "type": "success_rate",
+        "target": 0.99,
+        "latency_threshold_ms": 0,
+        "window": "rolling",
+        "rolling_days": 30
+      },
+      "expected_interval_sec": 60,
+      "alert_tiers": null,
+      "unfreeze_ratio": 0
+    },
+    {
+      "id": "outlet-3",
+      "name": "3号排口-上报服务",
+      "objective": {
+        "type": "latency_ratio",
+        "target": 0.99,
+        "latency_threshold_ms": 2000,
+        "window": "calendar_month",
+        "rolling_days": 0
+      },
+      "expected_interval_sec": 60,
+      "alert_tiers": null,
+      "unfreeze_ratio": 0
+    },
+    {
+      "id": "outlet-4",
+      "name": "4号排口-上报服务",
+      "objective": {
+        "type": "success_rate",
+        "target": 0.995,
+        "latency_threshold_ms": 0,
+        "window": "rolling",
+        "rolling_days": 30
+      },
+      "expected_interval_sec": 60,
+      "alert_tiers": null,
+      "unfreeze_ratio": 0
+    }
+  ],
+  "plants": [
+    {
+      "id": "plant-a",
+      "name": "厂级-汇总目标",
+      "outlets": [
+        "outlet-1",
+        "outlet-2",
+        "outlet-3"
+      ],
+      "objective": {
+        "type": "success_rate",
+        "target": 0.99,
+        "latency_threshold_ms": 0,
+        "window": "rolling",
+        "rolling_days": 30
+      },
+      "alert_tiers": [
+        {
+          "name": "medium",
+          "burn_rate": 4,
+          "short_window_min": 60,
+          "long_window_min": 180,
+          "for_min": 15,
+          "clear_after_min": 30,
+          "notify": [
+            "sms:值班短信",
+            "email:环保运维组"
+          ]
+        },
+        {
+          "name": "slow",
+          "burn_rate": 1.5,
+          "short_window_min": 360,
+          "long_window_min": 1440,
+          "for_min": 30,
+          "clear_after_min": 60,
+          "notify": [
+            "email:环保运维组"
+          ]
+        }
+      ],
+      "unfreeze_ratio": 0
+    }
+  ],
+  "default_tiers": [
+    {
+      "name": "fast",
+      "burn_rate": 14,
+      "short_window_min": 30,
+      "long_window_min": 60,
+      "for_min": 10,
+      "clear_after_min": 15,
+      "notify": [
+        "pager:值班电话",
+        "sms:值班短信"
+      ]
+    },
+    {
+      "name": "medium",
+      "burn_rate": 4,
+      "short_window_min": 120,
+      "long_window_min": 360,
+      "for_min": 15,
+      "clear_after_min": 30,
+      "notify": [
+        "sms:值班短信",
+        "email:环保运维组"
+      ]
+    },
+    {
+      "name": "slow",
+      "burn_rate": 1.5,
+      "short_window_min": 360,
+      "long_window_min": 1440,
+      "for_min": 30,
+      "clear_after_min": 60,
+      "notify": [
+        "email:环保运维组"
+      ]
+    }
+  ],
+  "maintenance": [
+    {
+      "service": "outlet-1",
+      "start": "2026-02-20T00:00:00Z",
+      "end": "2026-02-21T00:00:00Z",
+      "note": "计划维护: 数采仪升级"
+    }
+  ]
+}

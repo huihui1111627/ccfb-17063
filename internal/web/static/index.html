@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>数据上报 SLO 额度管理</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+  header { background: #1a3a2a; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header .now { font-size: 12px; opacity: .8; margin-top: 4px; }
+  main { padding: 16px 24px; max-width: 1280px; margin: 0 auto; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; font-size: 13px; }
+  th, td { border: 1px solid #e2e6ea; padding: 6px 8px; text-align: left; white-space: nowrap; }
+  th { background: #eef1f4; font-weight: 600; }
+  tr.svc-row { cursor: pointer; }
+  tr.svc-row:hover { background: #f0f7ff; }
+  tr.svc-row.selected { background: #e3f0ff; }
+  .badge { display: inline-block; padding: 1px 7px; border-radius: 9px; font-size: 11px; margin-right: 4px; }
+  .b-ok { background: #e3f5e9; color: #1c7c3e; }
+  .b-freeze { background: #fde2e2; color: #c02020; }
+  .b-alert { background: #fff1d6; color: #a86a00; }
+  .b-gap { background: #e8e8e8; color: #555; }
+  .b-plant { background: #e0ecff; color: #2456a8; }
+  .bar-wrap { width: 120px; height: 10px; background: #eee; border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar { height: 100%; }
+  .panel { background: #fff; border: 1px solid #e2e6ea; border-radius: 6px; padding: 14px 16px; margin-top: 12px; }
+  .gran-btns button { margin-right: 6px; padding: 4px 14px; border: 1px solid #ccc; background: #fff; border-radius: 4px; cursor: pointer; }
+  .gran-btns button.active { background: #1a3a2a; color: #fff; border-color: #1a3a2a; }
+  canvas { display: block; margin-top: 10px; max-width: 100%; }
+  .legend { font-size: 12px; color: #666; margin-top: 6px; }
+  .legend span { display: inline-block; margin-right: 14px; }
+  .sw { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: middle; }
+  .muted { color: #888; font-size: 12px; }
+  input, select { padding: 4px 6px; font-size: 13px; }
+  button.act { padding: 4px 14px; }
+  #changeMsg { font-size: 12px; margin-left: 8px; }
+  .cols { display: flex; gap: 16px; flex-wrap: wrap; }
+  .cols > div { flex: 1; min-width: 420px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>垃圾焚烧电厂数据上报 SLO 额度管理</h1>
+  <div class="now" id="now"></div>
+</header>
+<main>
+  <h2>服务总览</h2>
+  <table id="svcTable">
+    <thead><tr>
+      <th>服务</th><th>目标</th><th>周期</th><th>额度已用</th><th>剩余/总额度</th>
+      <th>1h燃烧率</th><th>预计可撑</th><th>状态</th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+
+  <div class="panel" id="detail" style="display:none">
+    <h2 id="dTitle"></h2>
+    <div id="dMeta" class="muted"></div>
+    <div class="gran-btns" style="margin-top:8px">
+      额度消耗曲线:
+      <button data-gran="day" class="active">按天</button>
+      <button data-gran="week">按周</button>
+      <button data-gran="month">按月</button>
+    </div>
+    <canvas id="chart" width="1180" height="320"></canvas>
+    <div class="legend">
+      <span><span class="sw" style="background:#2b7de9"></span>额度已用%</span>
+      <span><span class="sw" style="background:rgba(220,40,40,.25)"></span>变更冻结</span>
+      <span><span class="sw" style="background:rgba(120,120,120,.3)"></span>数据缺失</span>
+      <span><span class="sw" style="background:rgba(230,160,30,.3)"></span>告警中</span>
+      <span><span class="sw" style="background:rgba(60,160,90,.25)"></span>计划维护</span>
+    </div>
+    <div class="cols">
+      <div>
+        <h2>最近告警及触发依据</h2>
+        <table id="alertTable"><thead><tr>
+          <th>档位</th><th>触发</th><th>收回</th><th>依据(短窗/长窗燃烧率)</th><th>通知</th>
+        </tr></thead><tbody></tbody></table>
+        <h2>冻结记录</h2>
+        <table id="freezeTable"><thead><tr><th>进入</th><th>解除</th></tr></thead><tbody></tbody></table>
+        <h2>数据缺失区间</h2>
+        <table id="gapTable"><thead><tr><th>开始</th><th>结束</th><th>时长</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div>
+        <h2>额度日报</h2>
+        <table id="reportTable"><thead><tr>
+          <th>日期</th><th>好</th><th>坏</th><th>缺失</th><th>缺口(分)</th><th>当日消耗</th><th>日终剩余</th><th>迟到</th><th>状态</th>
+        </tr></thead><tbody></tbody></table>
+        <div id="lateBox" class="muted" style="margin-top:6px"></div>
+        <h2>变更登记</h2>
+        <div>
+          <input id="chgDesc" placeholder="变更说明" size="24">
+          <label><input type="checkbox" id="chgEmergency"> 紧急修复</label>
+          <button class="act" id="chgBtn">登记</button>
+          <span id="changeMsg"></span>
+        </div>
+        <table id="changeTable" style="margin-top:8px"><thead><tr>
+          <th>时间</th><th>说明</th><th>类型</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+let services = [];
+let currentSvc = null;
+let gran = 'day';
+let seriesCache = {};
+
+const fmtT = s => s ? new Date(s).toLocaleString('zh-CN', {hour12:false}) : '';
+const fmtD = s => new Date(s).toLocaleDateString('zh-CN');
+const fmtNum = (x, d=1) => x === null || x === undefined ? '-' : Number(x).toFixed(d);
+
+function etaText(m) {
+  if (m < 0) return '—';
+  if (m < 60) return fmtNum(m,0) + ' 分钟';
+  if (m < 1440) return fmtNum(m/60) + ' 小时';
+  return fmtNum(m/1440) + ' 天';
+}
+
+async function loadOverview() {
+  const r = await (await fetch('/api/overview')).json();
+  document.getElementById('now').textContent = '数据时间: ' + fmtT(r.now);
+  services = r.services;
+  const tb = document.querySelector('#svcTable tbody');
+  tb.innerHTML = '';
+  for (const s of services) {
+    const tr = document.createElement('tr');
+    tr.className = 'svc-row' + (currentSvc === s.id ? ' selected' : '');
+    const used = s.used_pct;
+    const color = s.frozen ? '#c02020' : used > 80 ? '#e07b00' : '#1c9c4e';
+    let status = '';
+    if (s.frozen) status += '<span class="badge b-freeze">冻结中</span>';
+    else status += '<span class="badge b-ok">正常</span>';
+    for (const t of (s.active_alerts||[])) status += `<span class="badge b-alert">告警:${t}</span>`;
+    if (s.open_gap) status += '<span class="badge b-gap">数据缺失中</span>';
+    if (s.is_plant) status += '<span class="badge b-plant">厂级</span>';
+    tr.innerHTML = `
+      <td>${s.name}</td><td>${s.objective}</td><td>${s.window}</td>
+      <td><span class="bar-wrap"><span class="bar" style="width:${Math.min(100,Math.max(0,used))}%;background:${color}"></span></span> ${fmtNum(used)}%</td>
+      <td>${fmtNum(s.remaining)} / ${fmtNum(s.budget)}</td>
+      <td>${fmtNum(s.burn_rate_1h,2)}×</td>
+      <td>${etaText(s.eta_minutes)}</td>
+      <td>${status}</td>`;
+    tr.onclick = () => selectService(s.id);
+    tb.appendChild(tr);
+  }
+}
+
+async function selectService(id) {
+  currentSvc = id;
+  document.getElementById('detail').style.display = 'block';
+  await loadOverview();
+  const d = await (await fetch(`/api/services/${id}`)).json();
+  const e = d.entry;
+  document.getElementById('dTitle').textContent = e.name + (e.is_plant ? ' (厂级)' : '');
+  let meta = `目标: ${e.objective} | 周期: ${e.window} | 解冻阈值: 剩余额度回到预算的 ${(d.unfreeze_ratio*100).toFixed(0)}%`;
+  meta += '<br>告警档位: ' + d.tiers.map(t =>
+    `${t.name}(燃烧率≥${t.burn_rate}×, ${t.short_window_min}m/${t.long_window_min}m窗, 通知:${t.notify.join('+')})`).join('; ');
+  if (d.outlet_weights) {
+    meta += '<br>排口权重(按上报量): ' + d.outlet_weights.map(w => `${w.outlet} ${(w.weight*100).toFixed(1)}%`).join(', ');
+  }
+  document.getElementById('dMeta').innerHTML = meta;
+  await Promise.all([loadSeries(), loadAlerts(), loadReports(), loadChanges()]);
+  renderFreeze(d);
+  renderGaps(d);
+}
+
+async function loadSeries() {
+  const d = await (await fetch(`/api/services/${currentSvc}/series?gran=${gran}`)).json();
+  seriesCache = d;
+  drawChart(d);
+}
+
+function drawChart(d) {
+  const cv = document.getElementById('chart');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, padL = 46, padR = 10, padT = 12, padB = 34;
+  ctx.clearRect(0, 0, W, H);
+  const pts = d.points || [];
+  if (!pts.length) { ctx.fillText('无数据', 20, 20); return; }
+  const t0 = new Date(pts[0].ts).getTime(), t1 = new Date(pts[pts.length-1].ts).getTime();
+  const span = Math.max(1, t1 - t0);
+  const X = t => padL + (W - padL - padR) * (new Date(t).getTime() - t0) / span;
+  const vmax = Math.max(100, ...pts.map(p => p.used_pct));
+  const Y = v => padT + (H - padT - padB) * (1 - Math.min(v, vmax) / vmax);
+
+  // 背景区间: 维护/缺失/冻结/告警
+  const shade = (iv, color) => {
+    const x1 = X(iv.start), x2 = X(iv.end || new Date().toISOString());
+    ctx.fillStyle = color;
+    ctx.fillRect(x1, padT, Math.max(1.5, x2 - x1), H - padT - padB);
+  };
+  (d.maintenance||[]).forEach(m => shade(m, 'rgba(60,160,90,.18)'));
+  (d.gaps||[]).forEach(g => shade(g, 'rgba(120,120,120,.3)'));
+  (d.freezes||[]).forEach(f => shade(f, 'rgba(220,40,40,.22)'));
+  (d.alerts||[]).forEach(a => shade({start:a.fired_at, end:a.cleared_at}, 'rgba(230,160,30,.22)'));
+
+  // 网格和坐标
+  ctx.strokeStyle = '#ddd'; ctx.fillStyle = '#888'; ctx.font = '11px sans-serif';
+  for (const v of [0, 25, 50, 75, 100]) {
+    ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(W - padR, Y(v)); ctx.stroke();
+    ctx.fillText(v + '%', 8, Y(v) + 4);
+  }
+  ctx.strokeStyle = '#c02020';
+  ctx.beginPath(); ctx.moveTo(padL, Y(100)); ctx.lineTo(W - padR, Y(100)); ctx.stroke();
+  const nTicks = 8;
+  for (let i = 0; i <= nTicks; i++) {
+    const t = new Date(t0 + span * i / nTicks);
+    const x = padL + (W - padL - padR) * i / nTicks;
+    const label = gran === 'day'
+      ? t.toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', hour12:false})
+      : t.toLocaleDateString('zh-CN', {month:'2-digit', day:'2-digit'});
+    ctx.fillStyle = '#888'; ctx.fillText(label, x - 22, H - 12);
+  }
+
+  // 额度消耗曲线
+  ctx.strokeStyle = '#2b7de9'; ctx.lineWidth = 1.6; ctx.beginPath();
+  pts.forEach((p, i) => { const x = X(p.ts), y = Y(p.used_pct); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke(); ctx.lineWidth = 1;
+
+  // 冻结进入/解除标记
+  ctx.fillStyle = '#c02020';
+  (d.freezes||[]).forEach(f => {
+    ctx.fillText('▼冻结', X(f.start) - 14, padT + 10);
+    if (f.end) ctx.fillText('▲解冻', X(f.end) - 14, padT + 22);
+  });
+}
+
+async function loadAlerts() {
+  const d = await (await fetch('/api/alerts')).json();
+  const tb = document.querySelector('#alertTable tbody');
+  tb.innerHTML = '';
+  const list = (d.alerts||[]).filter(a => a.service === currentSvc).slice(-15).reverse();
+  for (const a of list) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${a.tier}</td><td>${fmtT(a.fired_at)}</td>
+      <td>${a.cleared_at ? fmtT(a.cleared_at) : '<span class="badge b-alert">告警中</span>'}</td>
+      <td>短窗 ${fmtNum(a.evidence.short_burn_rate,1)}×(${a.evidence.short_bad}/${a.evidence.short_total})
+          长窗 ${fmtNum(a.evidence.long_burn_rate,1)}×(${a.evidence.long_bad}/${a.evidence.long_total}) 阈值${a.evidence.threshold}×</td>
+      <td>${(a.notify||[]).join(', ')}</td>`;
+    tb.appendChild(tr);
+  }
+  if (!list.length) tb.innerHTML = '<tr><td colspan="5" class="muted">无告警</td></tr>';
+}
+
+function renderFreeze(d) {
+  const tb = document.querySelector('#freezeTable tbody');
+  tb.innerHTML = '';
+  const list = d.freeze_intervals || [];
+  for (const f of list) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(f.start)}</td><td>${fmtT(f.end)}</td>`;
+    tb.appendChild(tr);
+  }
+  if (d.entry.frozen) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(d.entry.frozen_since)}</td><td><span class="badge b-freeze">冻结中</span></td>`;
+    tb.appendChild(tr);
+  }
+  if (!list.length && !d.entry.frozen) tb.innerHTML = '<tr><td colspan="2" class="muted">从未冻结</td></tr>';
+}
+
+function renderGaps(d) {
+  const tb = document.querySelector('#gapTable tbody');
+  tb.innerHTML = '';
+  const list = d.gaps || [];
+  for (const g of list) {
+    const mins = (new Date(g.end) - new Date(g.start)) / 60000;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(g.start)}</td><td>${fmtT(g.end)}</td><td>${fmtNum(mins,0)} 分钟</td>`;
+    tb.appendChild(tr);
+  }
+  if (!list.length) tb.innerHTML = '<tr><td colspan="3" class="muted">无缺失</td></tr>';
+}
+
+async function loadReports() {
+  const list = await (await fetch(`/api/reports?service=${currentSvc}`)).json();
+  const tb = document.querySelector('#reportTable tbody');
+  tb.innerHTML = '';
+  for (const r of (list||[]).slice(-14).reverse()) {
+    const tr = document.createElement('tr');
+    const lateN = (r.late||[]).length;
+    tr.innerHTML = `<td>${r.date}</td><td>${r.good}</td><td>${r.bad}</td><td>${r.missing}</td>
+      <td>${r.gap_minutes}</td><td>${r.consumed}</td><td>${fmtNum(r.remaining_end)}</td>
+      <td>${lateN ? `<a href="#" data-date="${r.date}">${lateN} 条</a>` : '0'}</td>
+      <td>${r.closed ? (r.frozen_end ? '<span class="badge b-freeze">冻结</span>' : '<span class="badge b-ok">已关闭</span>') : '进行中'}</td>`;
+    tb.appendChild(tr);
+  }
+  tb.querySelectorAll('a[data-date]').forEach(a => a.onclick = async (ev) => {
+    ev.preventDefault();
+    const rep = await (await fetch(`/api/reports?service=${currentSvc}&date=${a.dataset.date}`)).json();
+    const lines = (rep.late||[]).map(l => `${fmtT(l.ts)} 到达 ${fmtT(l.arrival)} [${l.status}]`);
+    document.getElementById('lateBox').innerHTML =
+      `<b>${rep.date} 迟到日志 ${lines.length} 条(计入当天, 单独列出, 主数字不变):</b><br>` + lines.slice(0,30).join('<br>');
+  });
+}
+
+async function loadChanges() {
+  const list = await (await fetch(`/api/changes?service=${currentSvc}`)).json();
+  const tb = document.querySelector('#changeTable tbody');
+  tb.innerHTML = '';
+  for (const c of (list||[]).slice(-10).reverse()) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${fmtT(c.ts)}</td><td>${c.description}</td>
+      <td>${c.emergency ? '<span class="badge b-alert">紧急修复</span>' : '普通变更'}</td>`;
+    tb.appendChild(tr);
+  }
+  if (!(list||[]).length) tb.innerHTML = '<tr><td colspan="3" class="muted">无变更记录</td></tr>';
+}
+
+document.getElementById('chgBtn').onclick = async () => {
+  const msg = document.getElementById('changeMsg');
+  const r = await fetch('/api/changes', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({service: currentSvc, description: document.getElementById('chgDesc').value,
+      emergency: document.getElementById('chgEmergency').checked})});
+  if (r.ok) { msg.style.color = '#1c7c3e'; msg.textContent = '已登记'; }
+  else { const e = await r.json(); msg.style.color = '#c02020'; msg.textContent = e.error; }
+  loadChanges(); loadOverview();
+};
+
+document.querySelectorAll('.gran-btns button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.gran-btns button').forEach(x => x.classList.remove('active'));
+  b.classList.add('active');
+  gran = b.dataset.gran;
+  loadSeries();
+});
+
+loadOverview();
+setInterval(loadOverview, 30000);
+</script>
+</body>
+</html>
